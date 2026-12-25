@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fixmyinternet"
+version = "0.1.0"
+description = "Local, read-only internet connectivity diagnosis"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+
+[project.scripts]
+fixmyinternet = "fixmyinternet.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["fixmyinternet*"]
