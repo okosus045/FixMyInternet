@@ -1,61 +1,43 @@
-# FixMyInternet
+# FixMyInternet 0.2.0 — native C++17 port
 
-**Preview 0.1.0** — [Download the complete source tree (ZIP)](FixMyInternet-0.1.0-source.zip). Extract the archive before running the instructions below. The package includes tests and all nested files.
+[Русский](README.ru.md)
 
+Diagnose a selected hostname and optional independent comparison hostname. Observe default routes, bounded gateway ICMP, DNS and verified HTTPS HEAD. Never reset network settings or automatically blame a provider.
 
-**Find where a connection fails, without resetting your network.**
+## Build
 
-[Русский README](README.ru.md)
-
-FixMyInternet is a lightweight open-source network diagnostic for Windows, Linux and macOS. Enter a hostname and optionally an independent comparison hostname. The program checks the presence of a default IPv4/IPv6 route, attempts a bounded ICMP gateway probe, resolves DNS and requests the root of each selected HTTPS site. It shows the evidence and a cautious explanation, rather than automatically changing settings or blaming an internet provider.
-
-## Run locally
-
-Requires Python 3.10+ and its standard library. The graphical interface uses Tk; on Linux a distribution's `python3-tk` package may be needed. Route/gateway checks depend on the platform's built-in `route`/`ip` and `ping` commands. The CLI remains useful when those commands are absent.
-
-From the source folder:
+C++17, CMake 3.16+, platform SDK and libcurl built with asynchronous DNS and TLS. For Windows obtain libcurl via a trusted package manager/toolchain (e.g. vcpkg with Schannel where available); configure CMake to use that toolchain. No Python runtime. Integration test script optionally uses Python.
 
 ```sh
-python -m fixmyinternet --gui
-python -m fixmyinternet example.com --control example.org
-python -m fixmyinternet example.com --control example.org --json > report.json
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+# Linux direct build:
+g++ -std=c++17 -O2 -pthread src/main.cpp $(pkg-config --cflags --libs libcurl) -o fixmyinternet
+./fixmyinternet --self-test
+./fixmyinternet example.com --control example.org --timeout 6 --json
+python tests/check_cli.py ./fixmyinternet
 ```
 
-On Windows you may use `py -3` in place of `python`; double-click `FixMyInternet.pyw` if Python is associated with `.pyw`. If you want an installed console shortcut, `python -m pip install .` then `fixmyinternet --help`.
+On Windows run built `FixMyInternetDesktop.exe` (native Win32, no .cmd) or `fixmyinternet.exe --gui`; CLI works from a console. GUI includes target/control, timeout, Diagnose, Cancel, copy redacted summary and new-only JSON export. UI is currently English; bilingual documentation. Linux CLI-only; macOS live route/gateway backend and previous Tk desktop interface are not included in this port.
 
-### Interface
+## Evidence & limits
 
-- A native, dark Tk desktop interface (no bundled browser).
-- Editable target and optional comparison host, **Diagnose**, **Cancel**, progress/status, evidence table, copy summary and save JSON.
-- Cancellation prevents the next stage from starting; a current bounded route/DNS/HTTPS probe may need to finish first. Closing the window exits.
-- Russian interface via `python -m fixmyinternet --gui --lang ru`.
+- Explicit ASCII hostname or IDNA A-label only, no URLs, credentials, paths or arbitrary ports. Optional comparison must differ. International names must be supplied as A-labels. DNS uses system getaddrinfo, HTTPS may resolve independently. DNS result wait is 1–20 seconds; one resolver worker can finish after timeout, and another DNS stage reports resolver busy until the previous worker finishes. HTTPS requires libcurl async DNS and TLS with standard certificate and hostname verification, direct TCP 443, no proxy, HEAD only, no redirects, 64 KiB header callback cap. Timeout 1–20 seconds per DNS/HTTPS stage.
+- Linux local /proc routing table v4/v6, partial policy-table coverage; no-route result is unknown if table coverage incomplete. Windows native IP Helper forwarding table. Gateway ICMP Linux fixed system ping path or Windows IPv4 IcmpSendEcho; at most 3 known local gateways, bounded calls. Windows IPv6 gateway ping unavailable in this release. Failure to get ICMP reply is unknown, not outage proof.
+- An authenticated HTTPS response establishes observed reachability, not service health (including HTTP errors). Certificate failure is reported without disabling verification. A successful independent control suggests a target-specific issue, not a proven cause. VPN/policy route/captive portal/device/browser proxy contexts may differ.
+- Cancellation prevents next stages; current bounded OS query may finish first. Native desktop close waits for owned worker to finish; a timed-out DNS resolver may finish independently. No background collection or automatic startup.
+- JSON uses generic check names, statuses, reason codes, durations; no selected hostnames, raw IP addresses, HTTP content/headers, machine ID or credentials. The selected hosts, system DNS resolver, and local gateway receive normal request metadata. Nothing is uploaded or shared. GUI save new-only.
+- No speed test, network scanning, ISP attribution, browser session testing, Wi-Fi signal inspection or automatic repair. Do not equate any single test with overall internet status.
 
-### Interpret results
+CLI exit 0 verified target HTTPS response, 1 otherwise, 2 invalid input/unsupported GUI; OS interrupt on POSIX terminates normally.
 
-| Evidence | Meaning |
-| --- | --- |
-| Target HTTPS responded | Direct HTTPS reached a server with verified TLS; any HTTP code is reported, including 4xx/5xx. This does not prove that the service is healthy. |
-| Control HTTPS works, target does not | Likely target-specific name, service or routing issue; test another device before changing settings. |
-| Certificate verification failed | Possible clock, proxy, interception or site certificate problem. Verification stays enabled. |
-| No default route observed | Check Wi-Fi/Ethernet/router. Policy routes and VPNs may complicate the evidence. |
-| No ICMP reply | Unknown; gateways sometimes deliberately block ping. |
-| No conclusive evidence | No diagnosis forced. Compare another device and alternative host. |
+## Verification
 
-CLI exit code `0`: target HTTPS answered; `1`: target HTTPS did not answer; `2`: invalid arguments or GUI unavailable. `--timeout` controls DNS/HTTPS stage budget (1–20 seconds; defaults to 6), independently of bounded route and gateway checks. DNS runs in a timed child process. HTTPS uses standard certificate validation, explicit TLS hostname verification, bounded candidate address attempts and only a HEAD request; no redirects are followed.
+Linux g++17/libcurl 8.14.1 compiled and passed 17 native assertions plus CLI input-validation integration checks (route fixtures, host validation, certificate/control/HTTP evidence, cancellation and redaction). No public host probes or user-network traffic sent during verification; no observed live HTTPS success asserted. Windows SDK/compiler and graphical display unavailable: Win32 code/GUI not built or run here. Native port does not yet claim parity for macOS or old Tk visuals.
 
-## Privacy & safety
+MIT.
 
-- The selected hostnames are resolved by the system DNS resolver, then directly contacted on TCP port 443. The gateway may receive an ICMP request. No other comparison host is contacted unless you enter one.
-- No account, telemetry, upload, admin permission, registry change, firewall edit, or automatic fix. A support report contains generic check labels, status/reason codes and response durations, but no hostnames, raw IP addresses, HTTP bodies, headers, machine ID or credentials.
-- Review any report before sharing. The DNS resolver, gateway and selected web server can see their normal request metadata. HTTPS checking is direct; it does not use proxies configured exclusively inside a browser. Captive portals, filtering, policy routes and VPNs can affect interpretation.
-- Scope is intentionally limited: no speed test, network scanning, ISP attribution, Wi-Fi signal inspection, browser session testing or automatic repair. Hostname checks only; currently TCP 443/HTTPS over HTTP/1.x.
+**Native 0.2.0 migration**: the prior Python 0.1.0 implementation remains available for rollback. The new build does not use Python at runtime. Windows runtime and visual GUI testing remain unverified.
 
-## Tests
-
-```sh
-python -m unittest discover -s tests -v
-```
-
-31 tests cover host validation, Windows/Linux/macOS route parser fixtures, conservative classification, cancellation, report redaction, mocked certificate/HTTP handling and actual CLI/localhost resolution. No public external test host is required. Linux CLI verified; native Tk UI code compiles, but no graphical display was available for a visual test. Windows and macOS live network/UI tests remain open. This initial release is a working diagnostic prototype, not proof of global connectivity or an automatic repair product.
-
-MIT license.
+[Native 0.2.0 source archive](FixMyInternet-0.2.0-native-source.zip)
